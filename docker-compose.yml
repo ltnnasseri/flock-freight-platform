@@ -1,0 +1,70 @@
+version: '3.9'
+
+services:
+  # -------------------------------------------------------
+  # PostgreSQL database
+  # -------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: flock-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: flockfreight
+      POSTGRES_USER: flockfreight
+      POSTGRES_PASSWORD: flockfreight
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U flockfreight"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # -------------------------------------------------------
+  # Spring Boot backend
+  # -------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: flock-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: flockfreight
+      DB_USER: flockfreight
+      DB_PASS: flockfreight
+      SPRING_PROFILES_ACTIVE: docker
+    ports:
+      - "8080:8080"   # REST API
+      - "9090:9090"   # gRPC
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  # -------------------------------------------------------
+  # React frontend
+  # -------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: flock-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+    environment:
+      VITE_API_URL: http://backend:8080/api/v1
+
+volumes:
+  postgres_data:

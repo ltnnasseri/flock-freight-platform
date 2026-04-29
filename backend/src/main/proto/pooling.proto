@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package com.flockfreight.platform.grpc;
+
+option java_multiple_files = true;
+option java_package = "com.flockfreight.platform.grpc.proto";
+option java_outer_classname = "PoolingProto";
+
+// PoolingService handles the core shipment pooling computation
+// exposed as an internal gRPC service consumed by the REST API layer
+service PoolingService {
+    // Evaluate whether a new shipment can be added to an existing pool
+    rpc EvaluatePoolFit (PoolFitRequest) returns (PoolFitResponse);
+
+    // Trigger the pooling algorithm for a batch of pending shipments
+    rpc RunPoolingCycle (PoolingCycleRequest) returns (PoolingCycleResponse);
+
+    // Stream real-time pool status updates
+    rpc WatchPool (WatchPoolRequest) returns (stream PoolStatusUpdate);
+}
+
+// RouteOptimizationService computes optimal stop sequences within a pool
+service RouteOptimizationService {
+    rpc OptimizeRoute (RouteOptimizationRequest) returns (RouteOptimizationResponse);
+}
+
+message ShipmentProto {
+    string id = 1;
+    string origin_zip = 2;
+    string dest_zip = 3;
+    double origin_lat = 4;
+    double origin_lon = 5;
+    double dest_lat = 6;
+    double dest_lon = 7;
+    double weight_lbs = 8;
+    double linear_feet = 9;
+    string pickup_window_start = 10;
+    string pickup_window_end = 11;
+    string delivery_window_start = 12;
+    string delivery_window_end = 13;
+}
+
+message PoolProto {
+    string id = 1;
+    string pool_code = 2;
+    repeated ShipmentProto shipments = 3;
+    double total_weight_lbs = 4;
+    double efficiency_score = 5;
+    double route_distance_miles = 6;
+}
+
+message PoolFitRequest {
+    ShipmentProto candidate_shipment = 1;
+    string pool_id = 2;
+}
+
+message PoolFitResponse {
+    bool fits = 1;
+    double efficiency_score = 2;
+    string rejection_reason = 3;
+}
+
+message PoolingCycleRequest {
+    repeated string shipment_ids = 1;
+    string strategy = 2;  // "GEOGRAPHIC", "WEIGHT_OPTIMIZED", "TIME_SENSITIVE"
+}
+
+message PoolingCycleResponse {
+    repeated PoolProto pools_created = 1;
+    int32 shipments_pooled = 2;
+    int32 shipments_unmatched = 3;
+    double average_efficiency = 4;
+}
+
+message WatchPoolRequest {
+    string pool_id = 1;
+}
+
+message PoolStatusUpdate {
+    string pool_id = 1;
+    string status = 2;
+    int32 shipment_count = 3;
+    double efficiency_score = 4;
+    string timestamp = 5;
+}
+
+message StopProto {
+    string shipment_id = 1;
+    string stop_type = 2;  // "PICKUP" or "DELIVERY"
+    double lat = 3;
+    double lon = 4;
+    string address = 5;
+}
+
+message RouteOptimizationRequest {
+    repeated StopProto stops = 1;
+}
+
+message RouteOptimizationResponse {
+    repeated StopProto optimized_stops = 1;
+    double total_distance_miles = 2;
+    int32 estimated_hours = 3;
+}
